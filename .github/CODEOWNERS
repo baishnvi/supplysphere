@@ -1,0 +1,15 @@
+# Domain ownership. Inventory, ledger and migration paths require a second reviewer.
+*                       @supplysphere/platform-team
+
+/apps/api/migrations/   @supplysphere/data-owners @supplysphere/platform-team
+/apps/api/src/modules/inventory/ @supplysphere/inventory-owners
+/apps/api/src/modules/goodsReceipts/ @supplysphere/inventory-owners
+/apps/api/src/modules/workOrders/ @supplysphere/manufacturing-owners
+/apps/api/src/modules/boms/ @supplysphere/manufacturing-owners
+/apps/api/src/modules/quality/ @supplysphere/quality-owners
+/apps/api/src/modules/dispatch/ @supplysphere/warehouse-owners
+/services/analytics/ @supplysphere/planning-owners
+/apps/web/app/(app)/production/ @supplysphere/manufacturing-owners
+/docker/ @supplysphere/platform-team
+/.github/workflows/ @supplysphere/platform-team
+/openapi.yaml @supplysphere/api-owners

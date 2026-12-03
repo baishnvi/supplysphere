@@ -1,0 +1,350 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read
+  security-events: write
+
+env:
+  NODE_VERSION: "22"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  api:
+    name: API typecheck and integration tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: supplysphere_test
+          POSTGRES_USER: supplysphere
+          POSTGRES_PASSWORD: supplysphere_dev_password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U supplysphere -d supplysphere_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://supplysphere:supplysphere_dev_password@localhost:5432/supplysphere_test
+      TEST_DATABASE_URL: postgresql://supplysphere:supplysphere_dev_password@localhost:5432/supplysphere_test
+      REDIS_URL: redis://localhost:6379
+      QUEUE_ENABLED: "false"
+      JWT_ACCESS_SECRET: test-access-secret-at-least-32-characters-long-0001
+      JWT_REFRESH_SECRET: test-refresh-secret-at-least-32-characters-long-0002
+      INTERNAL_SERVICE_TOKEN: test-internal-service-token
+      SHIPPING_WEBHOOK_SECRET: test-webhook-secret-at-least-16-char
+      ANALYTICS_SERVICE_URL: http://localhost:8100
+      LOG_LEVEL: silent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Typecheck API
+        run: npm run typecheck -w @supplysphere/api
+      - name: Run API integration tests
+        run: npm run test -w @supplysphere/api
+      - name: Upload API coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-coverage
+          path: apps/api/coverage
+          if-no-files-found: ignore
+
+  web:
+    name: Web typecheck, unit tests and production build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Typecheck web
+        run: npm run typecheck -w @supplysphere/web
+      - name: Web unit tests
+        run: npm run test -w @supplysphere/web
+      - name: Production build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:4100/api/v1
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build -w @supplysphere/web
+      - name: Upload Next build
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-build
+          path: apps/web/.next
+          retention-days: 3
+
+  worker:
+    name: Worker typecheck and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck -w @supplysphere/worker
+      - run: npm run build -w @supplysphere/worker
+
+  schema:
+    name: Migration and schema check
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: supplysphere
+          POSTGRES_USER: supplysphere
+          POSTGRES_PASSWORD: supplysphere_dev_password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U supplysphere"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://supplysphere:supplysphere_dev_password@localhost:5432/supplysphere
+      JWT_ACCESS_SECRET: test-access-secret-at-least-32-characters-long-0001
+      JWT_REFRESH_SECRET: test-refresh-secret-at-least-32-characters-long-0002
+      INTERNAL_SERVICE_TOKEN: test-internal-service-token
+      SHIPPING_WEBHOOK_SECRET: test-webhook-secret-at-least-16-char
+      LOG_LEVEL: silent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Apply migrations to an empty database
+        run: npm run migrate -w @supplysphere/api
+      - name: Apply migrations a second time (idempotency check)
+        run: npm run migrate -w @supplysphere/api
+      - name: Verify core tables and views exist
+        run: |
+          node - <<'NODE'
+          const { Client } = require('pg');
+          (async () => {
+            const client = new Client({ connectionString: process.env.DATABASE_URL });
+            await client.connect();
+            const tables = ['users','items','suppliers','purchase_orders','goods_receipts',
+              'stock_ledger','batches','boms','work_orders','quality_inspections','dispatches','job_executions'];
+            for (const table of tables) {
+              const result = await client.query('SELECT to_regclass($1) AS reg', [`public.${table}`]);
+              if (!result.rows[0].reg) throw new Error(`Missing table ${table}`);
+            }
+            const view = await client.query("SELECT to_regclass('public.v_stock_available') AS reg");
+            if (!view.rows[0].reg) throw new Error('Missing view v_stock_available');
+            await client.end();
+            console.log('Schema check passed');
+          })().catch((error) => { console.error(error); process.exit(1); });
+          NODE
+
+  analytics:
+    name: FastAPI analytics tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: supplysphere_test
+          POSTGRES_USER: supplysphere
+          POSTGRES_PASSWORD: supplysphere_dev_password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U supplysphere"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://supplysphere:supplysphere_dev_password@localhost:5432/supplysphere_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: services/analytics/requirements.txt
+      - run: pip install -r services/analytics/requirements.txt
+      - name: Run pytest with coverage
+        working-directory: services/analytics
+        run: pytest --cov=app --cov-report=term-missing --cov-report=xml
+      - name: Compile check
+        working-directory: services/analytics
+        run: python -m compileall -q app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: analytics-coverage
+          path: services/analytics/coverage.xml
+          if-no-files-found: ignore
+
+  security:
+    name: Dependency and secret scans
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: npm audit (critical and high)
+        run: npm audit --omit=dev --audit-level=high
+      - name: Gitleaks secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  docker:
+    name: Build container images
+    runs-on: ubuntu-latest
+    needs: [api, web, worker]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/api.Dockerfile
+          push: false
+          tags: supplysphere/api:ci
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+      - name: Build worker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/worker.Dockerfile
+          push: false
+          tags: supplysphere/worker:ci
+          cache-from: type=gha,scope=worker
+          cache-to: type=gha,mode=max,scope=worker
+      - name: Build web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/web.Dockerfile
+          push: false
+          tags: supplysphere/web:ci
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+      - name: Build analytics image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/analytics.Dockerfile
+          push: false
+          tags: supplysphere/analytics:ci
+          cache-from: type=gha,scope=analytics
+          cache-to: type=gha,mode=max,scope=analytics
+
+  publish:
+    name: Publish versioned images and compose smoke test
+    runs-on: ubuntu-latest
+    needs: [docker]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push images
+        run: |
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          for service in api worker web analytics; do
+            docker build -f "docker/${service}.Dockerfile" \
+              -t "ghcr.io/${OWNER}/supplysphere-${service}:${GITHUB_SHA}" \
+              -t "ghcr.io/${OWNER}/supplysphere-${service}:latest" .
+            docker push "ghcr.io/${OWNER}/supplysphere-${service}:${GITHUB_SHA}"
+            docker push "ghcr.io/${OWNER}/supplysphere-${service}:latest"
+          done
+      - name: Start compose stack
+        run: docker compose up -d --build
+      - name: Wait for readiness
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/ready; then exit 0; fi
+            sleep 5
+          done
+          docker compose logs --no-color
+          exit 1
+      - name: Smoke test login and stock ledger
+        run: |
+          TOKEN=$(curl -fsS -X POST http://localhost:8080/api/v1/auth/login \
+            -H 'content-type: application/json' \
+            -d '{"email":"admin@supplysphere.io","password":"Password123!"}' | jq -r '.data.accessToken')
+          test -n "$TOKEN"
+          curl -fsS http://localhost:8080/api/v1/inventory/balances -H "authorization: Bearer $TOKEN" > /dev/null
+          curl -fsS http://localhost:8080/api/v1/dashboard -H "authorization: Bearer $TOKEN" > /dev/null
+      - name: Capture logs
+        if: always()
+        run: docker compose logs --no-color > compose.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compose-logs
+          path: compose.log
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v
+
+  deploy-staging:
+    name: Deploy staging (manual approval)
+    runs-on: ubuntu-latest
+    needs: [publish]
+    if: github.ref == 'refs/heads/main' && vars.STAGING_ENABLED == 'true'
+    environment:
+      name: staging
+      url: https://staging.supplysphere.example.com
+    steps:
+      - name: Deploy the published SHA over SSH
+        env:
+          STAGING_HOST: ${{ secrets.STAGING_HOST }}
+          STAGING_USER: ${{ secrets.STAGING_USER }}
+          STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+        run: |
+          install -m 600 /dev/null ~/deploy_key
+          echo "$STAGING_SSH_KEY" > ~/deploy_key
+          ssh -i ~/deploy_key -o StrictHostKeyChecking=yes "$STAGING_USER@$STAGING_HOST" \
+            "cd /opt/supplysphere && ./scripts/deploy.sh $GITHUB_SHA"
