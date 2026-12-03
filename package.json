@@ -1,0 +1,28 @@
+{
+  "name": "supplysphere",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SupplySphere - Procurement, warehouse, production planning and quality management platform",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web,worker -c blue,green,magenta \"npm run dev -w @supplysphere/api\" \"npm run dev -w @supplysphere/web\" \"npm run dev -w @supplysphere/worker\"",
+    "dev:api": "npm run dev -w @supplysphere/api",
+    "dev:web": "npm run dev -w @supplysphere/web",
+    "build": "npm run build -w @supplysphere/api && npm run build -w @supplysphere/worker && npm run build -w @supplysphere/web",
+    "typecheck": "npm run typecheck -w @supplysphere/api && npm run typecheck -w @supplysphere/worker && npm run typecheck -w @supplysphere/web",
+    "test": "npm run test -w @supplysphere/api && npm run test -w @supplysphere/web",
+    "test:api": "npm run test -w @supplysphere/api",
+    "test:web": "npm run test -w @supplysphere/web",
+    "db:migrate": "npm run migrate -w @supplysphere/api",
+    "db:seed": "npm run seed -w @supplysphere/api",
+    "lint": "npm run lint -w @supplysphere/web"
+  },
+  "devDependencies": {
+    "concurrently": "9.2.1"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  }
+}
