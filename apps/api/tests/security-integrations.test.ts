@@ -58,6 +58,12 @@ describe('security boundaries', () => {
     const metrics = await request(app).get('/metrics');
     expect(metrics.status).toBe(200);
     expect(metrics.text).toContain('supplysphere_http_requests_total');
+    const spec = await request(app).get('/api/v1/openapi.yaml');
+    expect(spec.status).toBe(200);
+    expect(spec.text).toContain('openapi: 3.0.3');
+    const docs = await request(app).get('/api/v1/docs');
+    expect(docs.status).toBe(200);
+    expect(docs.text).toContain('redoc');
   });
 
   it('exposes barcode lookups and executive dashboards to authenticated users', async () => {

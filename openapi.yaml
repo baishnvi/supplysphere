@@ -1115,16 +1115,22 @@ paths:
         '202': { description: Accepted and recorded }
         '401': { $ref: '#/components/responses/Unauthorized' }
   /health:
+    servers:
+      - url: http://localhost:4100
+        description: Local development (unversioned probe)
     get:
       tags: [Admin]
-      summary: Liveness probe
+      summary: Liveness probe (unversioned)
       security: []
       responses:
         '200': { description: Service is alive }
   /ready:
+    servers:
+      - url: http://localhost:4100
+        description: Local development (unversioned probe)
     get:
       tags: [Admin]
-      summary: Readiness probe including database connectivity
+      summary: Readiness probe including database connectivity (unversioned)
       security: []
       responses:
         '200': { description: Ready }

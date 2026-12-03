@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Request } from 'express';
 import cookieParser from 'cookie-parser';
@@ -97,7 +98,20 @@ export function createApp(): express.Express {
   });
 
   app.get('/api/v1/openapi.yaml', (_req, res) => {
-    res.sendFile(path.resolve(process.cwd(), 'openapi.yaml'));
+    // Works from the repo root (dev), the compiled dist directory and the Docker image.
+    const candidates = [
+      path.resolve(process.cwd(), 'openapi.yaml'),
+      path.resolve(__dirname, '../../../openapi.yaml'),
+      path.resolve(__dirname, '../../openapi.yaml'),
+    ];
+    const specPath = candidates.find((candidate) => fs.existsSync(candidate));
+    if (!specPath) {
+      res.status(404).json({
+        error: { code: 'NOT_FOUND', message: 'OpenAPI specification is not available' },
+      });
+      return;
+    }
+    res.sendFile(specPath);
   });
   app.get('/api/v1/docs', (_req, res) => {
     res.type('html').send(`<!doctype html>
