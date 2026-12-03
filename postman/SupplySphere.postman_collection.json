@@ -1,0 +1,310 @@
+{
+  "info": {
+    "_postman_id": "a7f0c5a1-3c7a-4e2f-9c2a-5b6d8f1e0a15",
+    "name": "SupplySphere API",
+    "description": "End-to-end manufacturing flows: auth, procurement, receiving, inventory, BOM, production, quality and dispatch.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4100/api/v1" },
+    { "key": "accessToken", "value": "" },
+    { "key": "supplierId", "value": "33333333-3333-4333-8333-333333333331" },
+    { "key": "itemId", "value": "77777777-7777-4777-8777-777777777771" },
+    { "key": "plantId", "value": "11111111-1111-4111-8111-111111111111" },
+    { "key": "warehouseId", "value": "22222222-2222-4222-8222-222222222221" },
+    { "key": "poId", "value": "" },
+    { "key": "receiptId", "value": "" },
+    { "key": "workOrderId", "value": "" },
+    { "key": "batchId", "value": "" },
+    { "key": "dispatchId", "value": "" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "00 Health",
+      "item": [
+        {
+          "name": "Liveness",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/../health", "host": ["{{baseUrl}}"], "path": ["..", "health"] }, "auth": { "type": "noauth" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('alive', () => pm.response.to.have.status(200));"] }
+            }
+          ]
+        },
+        {
+          "name": "Readiness",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/../ready", "host": ["{{baseUrl}}"], "path": ["..", "ready"] }, "auth": { "type": "noauth" } }
+        }
+      ]
+    },
+    {
+      "name": "01 Auth",
+      "item": [
+        {
+          "name": "Login as admin",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "content-type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"admin@supplysphere.io\",\n  \"password\": \"Password123!\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] },
+            "auth": { "type": "noauth" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('login ok', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('accessToken', body.data.accessToken);",
+                  "pm.test('token issued', () => pm.expect(body.data.accessToken).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Current user",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/auth/me", "host": ["{{baseUrl}}"], "path": ["auth", "me"] } }
+        },
+        {
+          "name": "Refresh token",
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/auth/refresh", "host": ["{{baseUrl}}"], "path": ["auth", "refresh"] }, "auth": { "type": "noauth" } },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["const b = pm.response.json(); pm.collectionVariables.set('accessToken', b.data.accessToken);"] }
+            }
+          ]
+        },
+        {
+          "name": "Login failure (invalid password)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "content-type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"admin@supplysphere.io\",\n  \"password\": \"wrong-password\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] },
+            "auth": { "type": "noauth" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('rejected', () => pm.response.to.have.status(401));"] }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Procurement",
+      "item": [
+        {
+          "name": "List suppliers",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/suppliers?page=1&pageSize=20", "host": ["{{baseUrl}}"], "path": ["suppliers"], "query": [{ "key": "page", "value": "1" }, { "key": "pageSize", "value": "20" }] } }
+        },
+        {
+          "name": "Create purchase order",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "content-type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"supplierId\": \"{{supplierId}}\",\n  \"expectedDate\": \"2026-12-20\",\n  \"idempotencyKey\": \"postman-po-{{$timestamp}}\",\n  \"lines\": [\n    { \"itemId\": \"{{itemId}}\", \"quantity\": 50, \"unitPrice\": 12.5 }\n  ]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/purchase-orders", "host": ["{{baseUrl}}"], "path": ["purchase-orders"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('created', () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json(); pm.collectionVariables.set('poId', b.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Submit purchase order",
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/purchase-orders/{{poId}}/submit", "host": ["{{baseUrl}}"], "path": ["purchase-orders", "{{poId}}", "submit"] } }
+        },
+        {
+          "name": "Approve purchase order",
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/purchase-orders/{{poId}}/approve", "host": ["{{baseUrl}}"], "path": ["purchase-orders", "{{poId}}", "approve"] } }
+        },
+        {
+          "name": "Create goods receipt",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "content-type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"poId\": \"{{poId}}\",\n  \"warehouseId\": \"{{warehouseId}}\",\n  \"idempotencyKey\": \"postman-gr-{{$timestamp}}\",\n  \"lines\": []\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/goods-receipts", "host": ["{{baseUrl}}"], "path": ["goods-receipts"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Inventory",
+      "item": [
+        {
+          "name": "Stock balances",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/inventory/balances", "host": ["{{baseUrl}}"], "path": ["inventory", "balances"] } }
+        },
+        {
+          "name": "Stock ledger",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/inventory/ledger?page=1&pageSize=25", "host": ["{{baseUrl}}"], "path": ["inventory", "ledger"], "query": [{ "key": "page", "value": "1" }, { "key": "pageSize", "value": "25" }] } }
+        },
+        {
+          "name": "Batches",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/inventory/batches", "host": ["{{baseUrl}}"], "path": ["inventory", "batches"] } }
+        },
+        {
+          "name": "Trace batch",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/inventory/traceability/{{batchId}}", "host": ["{{baseUrl}}"], "path": ["inventory", "traceability", "{{batchId}}"] } }
+        },
+        {
+          "name": "Scan barcode",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/items/barcode/CU-TUBE-12", "host": ["{{baseUrl}}"], "path": ["items", "barcode", "CU-TUBE-12"] } }
+        }
+      ]
+    },
+    {
+      "name": "04 Production",
+      "item": [
+        {
+          "name": "List BOMs",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/boms", "host": ["{{baseUrl}}"], "path": ["boms"] } }
+        },
+        {
+          "name": "Create work order",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "content-type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"itemId\": \"77777777-7777-4777-8777-777777777775\",\n  \"plantId\": \"{{plantId}}\",\n  \"warehouseId\": \"{{warehouseId}}\",\n  \"plannedQty\": 5,\n  \"scheduledStart\": \"2026-12-05\",\n  \"scheduledEnd\": \"2026-12-07\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/work-orders", "host": ["{{baseUrl}}"], "path": ["work-orders"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["const b = pm.response.json(); pm.collectionVariables.set('workOrderId', b.data.id);"] }
+            }
+          ]
+        },
+        {
+          "name": "Release and reserve materials",
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/work-orders/{{workOrderId}}/release", "host": ["{{baseUrl}}"], "path": ["work-orders", "{{workOrderId}}", "release"] } }
+        },
+        {
+          "name": "Issue materials",
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/work-orders/{{workOrderId}}/issue-materials", "host": ["{{baseUrl}}"], "path": ["work-orders", "{{workOrderId}}", "issue-materials"] } }
+        },
+        {
+          "name": "Start production",
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/work-orders/{{workOrderId}}/start", "host": ["{{baseUrl}}"], "path": ["work-orders", "{{workOrderId}}", "start"] } }
+        },
+        {
+          "name": "Complete production",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "content-type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"producedQty\": 5\n}" },
+            "url": { "raw": "{{baseUrl}}/work-orders/{{workOrderId}}/complete", "host": ["{{baseUrl}}"], "path": ["work-orders", "{{workOrderId}}", "complete"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Quality & dispatch",
+      "item": [
+        {
+          "name": "Pending inspections",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/quality/inspections?status=PENDING", "host": ["{{baseUrl}}"], "path": ["quality", "inspections"], "query": [{ "key": "status", "value": "PENDING" }] } }
+        },
+        {
+          "name": "Release batch",
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/quality/batches/{{batchId}}/release", "host": ["{{baseUrl}}"], "path": ["quality", "batches", "{{batchId}}", "release"] } }
+        },
+        {
+          "name": "Create dispatch",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "content-type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"warehouseId\": \"{{warehouseId}}\",\n  \"customerName\": \"Postman Customer\",\n  \"carrier\": \"SupplySphere Sandbox Freight\",\n  \"idempotencyKey\": \"postman-dsp-{{$timestamp}}\",\n  \"lines\": [\n    { \"itemId\": \"77777777-7777-4777-8777-777777777775\", \"batchId\": \"{{batchId}}\", \"quantity\": 1 }\n  ]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/dispatches", "host": ["{{baseUrl}}"], "path": ["dispatches"] }
+          }
+        },
+        {
+          "name": "Ship dispatch",
+          "request": { "method": "POST", "header": [], "url": { "raw": "{{baseUrl}}/dispatches/{{dispatchId}}/ship", "host": ["{{baseUrl}}"], "path": ["dispatches", "{{dispatchId}}", "ship"] } }
+        }
+      ]
+    },
+    {
+      "name": "06 Planning & analytics",
+      "item": [
+        {
+          "name": "Run MRP",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "content-type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"horizonDays\": 30,\n  \"safetyStockFactor\": 1,\n  \"includeWorkOrders\": true\n}" },
+            "url": { "raw": "{{baseUrl}}/analytics/mrp", "host": ["{{baseUrl}}"], "path": ["analytics", "mrp"] }
+          }
+        },
+        {
+          "name": "Forecast",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "content-type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"periods\": 6,\n  \"method\": \"moving_average\"\n}" },
+            "url": { "raw": "{{baseUrl}}/analytics/forecast", "host": ["{{baseUrl}}"], "path": ["analytics", "forecast"] }
+          }
+        },
+        {
+          "name": "Shortages",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/analytics/shortages", "host": ["{{baseUrl}}"], "path": ["analytics", "shortages"] } }
+        },
+        {
+          "name": "Supplier performance",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/analytics/supplier-performance", "host": ["{{baseUrl}}"], "path": ["analytics", "supplier-performance"] } }
+        },
+        {
+          "name": "Inventory ageing",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/analytics/inventory-aging", "host": ["{{baseUrl}}"], "path": ["analytics", "inventory-aging"] } }
+        },
+        {
+          "name": "Production yield",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/analytics/production-yield", "host": ["{{baseUrl}}"], "path": ["analytics", "production-yield"] } }
+        }
+      ]
+    },
+    {
+      "name": "07 Admin & audit",
+      "item": [
+        {
+          "name": "Audit trail",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/dashboard/audit?page=1&pageSize=25", "host": ["{{baseUrl}}"], "path": ["dashboard", "audit"], "query": [{ "key": "page", "value": "1" }, { "key": "pageSize", "value": "25" }] } }
+        },
+        {
+          "name": "List users",
+          "request": { "method": "GET", "header": [], "url": { "raw": "{{baseUrl}}/users", "host": ["{{baseUrl}}"], "path": ["users"] } }
+        }
+      ]
+    }
+  ]
+}
