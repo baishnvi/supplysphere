@@ -19,15 +19,19 @@
 #   - The API and analytics service talk over their public HTTPS URLs because Free web
 #     services cannot receive private-network traffic.
 #
-# If Render gives your services different *.onrender.com URLs, update the three
-# hard-coded URLs below and push again:
-#   API_PROXY_URL, WEB_PUBLIC_URL, ANALYTICS_SERVICE_URL
+# Service URLs are wired automatically: each service reads the other services'
+# RENDER_EXTERNAL_URL values, so Render can assign any subdomain it wants (the
+# default names are often already taken). No manual URL editing is required.
+
+# All resources are in the same region so private connections to Postgres and
+# Key Value work. Singapore is closest to India; change every region below if
+# you prefer Oregon/Frankfurt/etc. (they must all match).
 
 databases:
   - name: supplysphere-db
     plan: free
     postgresMajorVersion: "16"
-    region: oregon
+    region: singapore
 
 envVarGroups:
   - name: supplysphere-shared
@@ -39,9 +43,9 @@ services:
   - type: keyvalue
     name: supplysphere-redis
     plan: free
-    region: oregon
+    region: singapore
+    # No external access by default; only Render services in this region can connect.
     maxmemoryPolicy: noeviction
-    ipAllowList: []
 
   # ---------------------------------------------------------------------------
   # Express API
@@ -50,7 +54,7 @@ services:
     name: supplysphere-api
     runtime: node
     plan: free
-    region: oregon
+    region: singapore
     buildCommand: npm ci --include=dev --no-audit --no-fund && npm run build -w @supplysphere/api
     startCommand: sh docker/api-entrypoint.sh
     healthCheckPath: /ready
@@ -81,16 +85,21 @@ services:
       - key: COOKIE_SECURE
         value: "true"
       - fromGroup: supplysphere-shared
+      # Public URL of the analytics service (Free web services cannot use the
+      # private network for service-to-service calls).
       - key: ANALYTICS_SERVICE_URL
-        value: https://supplysphere-analytics.onrender.com
+        fromService:
+          type: web
+          name: supplysphere-analytics
+          envVarKey: RENDER_EXTERNAL_URL
       - key: ANALYTICS_TIMEOUT_MS
         value: "30000"
       - key: ANALYTICS_MAX_RETRIES
         value: "2"
       - key: SHIPPING_WEBHOOK_SECRET
         generateValue: true
-      - key: WEB_PUBLIC_URL
-        value: https://supplysphere-web.onrender.com
+      # WEB_PUBLIC_URL is intentionally unset: the browser only talks to the
+      # Next.js origin, which proxies /api/v1, so CORS is not involved.
       - key: SEED_DEMO_DATA
         value: "true"
       - key: SEED_ADMIN_PASSWORD
@@ -107,7 +116,7 @@ services:
     name: supplysphere-analytics
     runtime: python
     plan: free
-    region: oregon
+    region: singapore
     rootDir: services/analytics
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
@@ -115,6 +124,9 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      # Fully qualified version (Render requires this format for the env var).
+      - key: PYTHON_VERSION
+        value: 3.12.16
       - key: DATABASE_URL
         fromDatabase:
           name: supplysphere-db
@@ -130,7 +142,7 @@ services:
     name: supplysphere-web
     runtime: node
     plan: free
-    region: oregon
+    region: singapore
     buildCommand: npm ci --include=dev --no-audit --no-fund && npm run build -w @supplysphere/web && cp -r apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static
     startCommand: node apps/web/.next/standalone/apps/web/server.js
     healthCheckPath: /login
@@ -142,7 +154,10 @@ services:
       # The browser calls /api/v1 on the web origin; Next.js proxies it to the API.
       # This keeps the httpOnly refresh cookie first-party (SameSite=Strict).
       - key: API_PROXY_URL
-        value: https://supplysphere-api.onrender.com
+        fromService:
+          type: web
+          name: supplysphere-api
+          envVarKey: RENDER_EXTERNAL_URL
       - key: NEXT_TELEMETRY_DISABLED
         value: "1"
 
@@ -155,7 +170,7 @@ services:
   #   name: supplysphere-worker
   #   runtime: node
   #   plan: 0.5c-512mb
-  #   region: oregon
+  #   region: singapore
   #   buildCommand: npm ci --include=dev --no-audit --no-fund && npm run build -w @supplysphere/worker
   #   startCommand: node apps/worker/dist/index.js
   #   envVars:

@@ -17,12 +17,15 @@ not involved.
 
 ```text
 Browser
-  │  https://supplysphere-web.onrender.com
+  │  https://<your-web-service>.onrender.com
   ▼
 Next.js web service ──/api/v1 proxy──► Express API ──► PostgreSQL
                                             │
                                             └──────► FastAPI analytics
 ```
+
+Render assigns the actual `*.onrender.com` names; they often include a short
+suffix because the plain names are already taken by other workspaces.
 
 ## 1. Push the deployment files
 
@@ -30,9 +33,7 @@ The repository must contain `render.yaml` at its root. From the project folder:
 
 ```bash
 git status
-git add render.yaml .node-version services/analytics/.python-version \
-  apps/web/package.json apps/web/next.config.mjs apps/web/lib/api.ts \
-  apps/web/vercel.json docs/render-deploy.md
+git add render.yaml docs/render-deploy.md
 git commit -m "chore: add Render deployment blueprint"
 git push origin main
 ```
@@ -55,28 +56,29 @@ You do not need to type them.
 
 ## 3. Check the URLs
 
-After the Blueprint sync finishes, open each service and confirm its URL:
+The default `*.onrender.com` names are often already taken, so Render will
+usually append a short suffix (for example
+`https://supplysphere-web-a1b2.onrender.com`). You do **not** need to edit
+`render.yaml`: the API's `ANALYTICS_SERVICE_URL` and the web service's
+`API_PROXY_URL` are read automatically from each service's
+`RENDER_EXTERNAL_URL`. `WEB_PUBLIC_URL` is intentionally left at its default
+because the browser never calls the API cross-origin (Next.js proxies it).
 
-- API: `https://supplysphere-api.onrender.com/ready`
-- Analytics: `https://supplysphere-analytics.onrender.com/health`
-- Web: `https://supplysphere-web.onrender.com/login`
+After the Blueprint sync finishes, open each service in the Render Dashboard and
+click its URL:
 
-The expected response from `/ready` is:
+- API: `/ready` — expected body
+  ```json
+  { "status": "ready", "database": "up" }
+  ```
+- Analytics: `/health` — expected `"status": "ok"`
+- Web: `/login` — the SupplySphere sign-in page
 
-```json
-{ "status": "ready", "database": "up" }
-```
-
-If Render gave a service a different subdomain, update these three values in
-`render.yaml`, commit and push. Render re-syncs the Blueprint automatically:
-
-- `API_PROXY_URL` on `supplysphere-web`
-- `WEB_PUBLIC_URL` on `supplysphere-api`
-- `ANALYTICS_SERVICE_URL` on `supplysphere-api`
+If `/ready` or `/health` fails, open the service's **Logs** tab first.
 
 ## 4. Sign in
 
-Open `https://supplysphere-web.onrender.com/login`.
+Open the web service's URL from the Render Dashboard, then `/login`.
 
 | Account | Email | Password |
 | --- | --- | --- |
@@ -93,19 +95,21 @@ dashboard) and redeploy.
 ## 5. Keep the existing Vercel frontend (optional)
 
 You can keep using `https://supplysphere-zeta.vercel.app` while Render hosts the
-backend. The repository now contains `apps/web/vercel.json`, which rewrites
-`/api/v1/*` to the Render API, and `apps/web/lib/api.ts` defaults to the relative
-`/api/v1` path in production builds.
+backend. `apps/web/lib/api.ts` already defaults to the relative `/api/v1` path in
+production builds, and `apps/web/next.config.mjs` proxies `/api/v1/*` to
+`API_PROXY_URL`.
 
-1. In Vercel, open the project → **Settings** → **Environment Variables**.
-2. Set `NEXT_PUBLIC_API_URL` to `/api/v1` for Production (or delete it and let
-   the new default apply).
-3. If the Vercel **Root Directory** is `apps/web`, `apps/web/vercel.json` is
-   picked up automatically.
-4. Redeploy the project so the new client bundle and rewrite are used.
+1. Copy the API service's public URL from the Render Dashboard (for example
+   `https://supplysphere-api-a1b2.onrender.com`).
+2. In Vercel, open the project → **Settings** → **Environment Variables**.
+3. Add `API_PROXY_URL` for Production with that API URL (no trailing slash).
+4. Set `NEXT_PUBLIC_API_URL` to `/api/v1` for Production.
+5. Redeploy the project so the new environment variables and client bundle are
+   used.
 
 Because the browser calls the Vercel origin, the refresh cookie is first-party
-there too.
+there too. If you later rename or recreate the Render API, update
+`API_PROXY_URL` in Vercel and redeploy.
 
 ## 6. Optional: background worker (paid plan only)
 
@@ -127,7 +131,8 @@ To enable the worker:
 ## Manual setup without a Blueprint
 
 Use this only if you prefer creating resources one by one. Create them in the
-same region (`oregon`) so the internal connection strings work.
+same region (`singapore` in `render.yaml`; any single region works) so the
+internal connection strings work.
 
 1. **Postgres** → New → Postgres → name `supplysphere-db`, PostgreSQL 16, Free.
 2. **Key Value** → New → Key Value → name `supplysphere-redis`, Free,
@@ -151,8 +156,9 @@ same region (`oregon`) so the internal connection strings work.
    - Health check: `/login`
    - Add `NEXT_PUBLIC_API_URL=/api/v1` and
      `API_PROXY_URL=https://<your-api-service>.onrender.com`.
-6. Update the API's `WEB_PUBLIC_URL` and `ANALYTICS_SERVICE_URL` after the other
-   services have URLs.
+6. Set the API's `ANALYTICS_SERVICE_URL` to the analytics service URL (with
+   `https://`). Optionally set `WEB_PUBLIC_URL` to the web service URL; it only
+   affects direct cross-origin API calls, which the proxy avoids.
 
 ## Troubleshooting
 
@@ -165,8 +171,8 @@ actual API URL, then redeploy.
 
 The browser is calling the API on a different origin, so the `SameSite=Strict`
 refresh cookie is not sent. Use the same-origin proxy:
-`NEXT_PUBLIC_API_URL=/api/v1` plus `API_PROXY_URL` (Render) or
-`apps/web/vercel.json` (Vercel). Do not point `NEXT_PUBLIC_API_URL` directly at
+`NEXT_PUBLIC_API_URL=/api/v1` plus `API_PROXY_URL` (Render, or Vercel's
+environment variables). Do not point `NEXT_PUBLIC_API_URL` directly at
 `*.onrender.com`.
 
 **First request after 15 minutes is slow or returns 502**
