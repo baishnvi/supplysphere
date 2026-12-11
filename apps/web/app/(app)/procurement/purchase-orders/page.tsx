@@ -73,7 +73,7 @@ export default function PurchaseOrdersPage() {
   const list = useList<PurchaseOrder>(['purchase-orders'], '/purchase-orders', params);
   const detail = useDetail<PurchaseOrder>(['purchase-order', detailId], detailId ? `/purchase-orders/${detailId}` : null);
 
-  const form = useForm<PoForm>({
+  const form = useForm<z.input<typeof poSchema>, unknown, z.output<typeof poSchema>>({
     resolver: zodResolver(poSchema),
     defaultValues: {
       supplierId: '',

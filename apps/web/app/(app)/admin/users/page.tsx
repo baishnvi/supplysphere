@@ -88,7 +88,10 @@ export default function UsersPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const reference = useReferenceData();
   const list = useList<AdminUser>(['admin-users'], '/users', { page, pageSize: 20 });
-  const form = useForm<UserForm>({ resolver: zodResolver(userSchema), defaultValues: EMPTY });
+  const form = useForm<z.input<typeof userSchema>, unknown, z.output<typeof userSchema>>({
+    resolver: zodResolver(userSchema),
+    defaultValues: EMPTY,
+  });
   const watchRole = form.watch('role');
   const watchPlant = form.watch('plantId');
 

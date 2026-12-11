@@ -71,7 +71,10 @@ export default function SuppliersPage() {
   );
   const list = useList<Supplier>(['suppliers'], '/suppliers', params);
 
-  const form = useForm<SupplierForm>({ resolver: zodResolver(supplierSchema), defaultValues: EMPTY });
+  const form = useForm<z.input<typeof supplierSchema>, unknown, z.output<typeof supplierSchema>>({
+    resolver: zodResolver(supplierSchema),
+    defaultValues: EMPTY,
+  });
 
   const save = useAction(
     (values: SupplierForm) =>

@@ -77,7 +77,10 @@ export default function BomsPage() {
   const params = useMemo(() => ({ page, pageSize: 15, q: search || undefined, status: status || undefined }), [page, search, status]);
   const list = useList<Bom>(['boms'], '/boms', params);
 
-  const form = useForm<BomForm>({ resolver: zodResolver(bomSchema), defaultValues: EMPTY });
+  const form = useForm<z.input<typeof bomSchema>, unknown, z.output<typeof bomSchema>>({
+    resolver: zodResolver(bomSchema),
+    defaultValues: EMPTY,
+  });
   const lines = useFieldArray({ control: form.control, name: 'lines' });
 
   const save = useAction(

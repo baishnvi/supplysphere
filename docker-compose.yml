@@ -156,6 +156,10 @@ services:
     environment:
       NODE_ENV: production
       PORT: "3100"
+      # Next.js standalone binds to $HOSTNAME when set. Docker sets it to the
+      # container ID, which breaks the 127.0.0.1 healthcheck below. Bind to all
+      # interfaces so both the healthcheck and nginx can reach the server.
+      HOSTNAME: 0.0.0.0
       NEXT_TELEMETRY_DISABLED: "1"
     networks: [backend]
     expose:

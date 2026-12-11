@@ -1,0 +1,5 @@
+# Gitleaks false positives.
+#
+# The test fixture below uses a readable idempotency key. It is not a secret,
+# but the generic-api-key rule matches the "key" keyword and its entropy.
+bd738cdf85c8affefe92b2cb35a5a1fec8fdb972:apps/api/tests/procurement.test.ts:generic-api-key:86

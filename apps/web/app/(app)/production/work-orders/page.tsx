@@ -92,7 +92,10 @@ export default function WorkOrdersPage() {
   const list = useList<WorkOrderSummary>(['work-orders'], '/work-orders', params);
   const detail = useDetail<WorkOrderDetail>(['work-order', detailId], detailId ? `/work-orders/${detailId}` : null);
 
-  const form = useForm<WoForm>({ resolver: zodResolver(woSchema), defaultValues: EMPTY });
+  const form = useForm<z.input<typeof woSchema>, unknown, z.output<typeof woSchema>>({
+    resolver: zodResolver(woSchema),
+    defaultValues: EMPTY,
+  });
   const selectedPlant = form.watch('plantId');
   const selectedItem = form.watch('itemId');
   const plantWarehouses = reference.warehouses.filter((warehouse) => !selectedPlant || warehouse.plantId === selectedPlant);

@@ -17,6 +17,9 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3100
+# Next.js standalone binds to $HOSTNAME when it is set. Docker supplies the
+# container ID by default, so pin it to all interfaces.
+ENV HOSTNAME=0.0.0.0
 RUN apk add --no-cache tini
 COPY --from=builder /app/apps/web/.next/standalone ./
 COPY --from=builder /app/apps/web/.next/static ./apps/web/.next/static

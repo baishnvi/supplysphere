@@ -10,7 +10,9 @@ import { validate } from '../../middleware/validate';
 
 const router = Router();
 
-const checklistSchema = z.record(z.union([z.string(), z.number(), z.boolean(), z.null()])).optional();
+const checklistSchema = z
+  .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))
+  .optional();
 
 router.get(
   '/inspections',

@@ -89,7 +89,10 @@ export default function ItemsPage() {
     [page, search, type],
   );
   const list = useList<Item>(['items'], '/items', params);
-  const form = useForm<ItemForm>({ resolver: zodResolver(itemSchema), defaultValues: EMPTY });
+  const form = useForm<z.input<typeof itemSchema>, unknown, z.output<typeof itemSchema>>({
+    resolver: zodResolver(itemSchema),
+    defaultValues: EMPTY,
+  });
 
   const save = useAction(
     (values: ItemForm) =>
