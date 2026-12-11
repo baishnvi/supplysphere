@@ -1,5 +1,9 @@
+// Production builds call the same origin by default. Vercel and Render both proxy
+// /api/v1 to the API service, which keeps auth cookies first-party. Local dev
+// still calls the Express API directly.
 export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '') ?? 'http://localhost:4100/api/v1';
+  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '') ??
+  (process.env.NODE_ENV === 'production' ? '/api/v1' : 'http://localhost:4100/api/v1');
 
 const TOKEN_KEY = 'supplysphere.access_token';
 
