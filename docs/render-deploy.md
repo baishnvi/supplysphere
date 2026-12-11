@@ -152,10 +152,11 @@ internal connection strings work.
    - Add `DATABASE_URL` and the same `INTERNAL_SERVICE_TOKEN` as the API.
 5. **Web** → New → Web Service → Node:
    - Build: `npm ci --include=dev --no-audit --no-fund && npm run build -w @supplysphere/web && cp -r apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static`
-   - Start: `node apps/web/.next/standalone/apps/web/server.js`
+   - Start: `sh docker/web-entrypoint.sh`
    - Health check: `/login`
-   - Add `NEXT_PUBLIC_API_URL=/api/v1` and
-     `API_PROXY_URL=https://<your-api-service>.onrender.com`.
+   - Add `NEXT_PUBLIC_API_URL=/api/v1`,
+     `API_PROXY_URL=https://<your-api-service>.onrender.com`,
+     `HOSTNAME=0.0.0.0`, and `PORT=10000`.
 6. Set the API's `ANALYTICS_SERVICE_URL` to the analytics service URL (with
    `https://`). Optionally set `WEB_PUBLIC_URL` to the web service URL; it only
    affects direct cross-origin API calls, which the proxy avoids.

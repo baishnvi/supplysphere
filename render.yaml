@@ -146,11 +146,17 @@ services:
     plan: free
     region: singapore
     buildCommand: npm ci --include=dev --no-audit --no-fund && npm run build -w @supplysphere/web && cp -r apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static
-    startCommand: node apps/web/.next/standalone/apps/web/server.js
+    startCommand: sh docker/web-entrypoint.sh
     healthCheckPath: /login
     envVars:
       - key: NODE_ENV
         value: production
+      # Next.js standalone binds to HOSTNAME if it is set. Force all interfaces
+      # so Render's proxy can reach the service on $PORT.
+      - key: HOSTNAME
+        value: 0.0.0.0
+      - key: PORT
+        value: "10000"
       - key: NEXT_PUBLIC_API_URL
         value: /api/v1
       # The browser calls /api/v1 on the web origin; Next.js proxies it to the API.
